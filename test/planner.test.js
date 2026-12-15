@@ -178,3 +178,24 @@ test("stage lengths shorter than 60 days from spray to flowering are rejected (b
   const buds = r.timeline.find((t) => t.id === "budflush");
   assert.ok(buds.date >= r.spray, "buds must not be placed before the spray date");
 });
+
+test("productMeasure: a liquid is measured in mL only when its label allows it", async () => {
+  const { productMeasure } = await import("../src/planner.js");
+  // 250 g/L and 25% w/v both carry 25 g of PBZ in 100 mL: 1,000 ppm in 20 L = 80 mL.
+  const gl = productMeasure({ form: "sc", labelUnit: "gl", strength: 250 });
+  assert.deepEqual([gl.aiPercent, gl.unit], [25, "mL"]);
+  assert.equal(tankMix({ ppm: 1000, tankLitres: 20, aiPercent: gl.aiPercent, litresPerTree: 10 }).productPerTank, 80);
+  assert.deepEqual(productMeasure({ form: "sc", labelUnit: "wv", strength: 25 }).unit, "mL");
+  // % w/w (or a plain %) is by weight: weigh it in grams, unless the label also gives the density.
+  const ww = productMeasure({ form: "sc", labelUnit: "ww", strength: 25 });
+  assert.deepEqual([ww.aiPercent, ww.unit, ww.liquid], [25, "g", true]);
+  const wwd = productMeasure({ form: "sc", labelUnit: "ww", strength: 25, density: 1.1 });
+  assert.equal(wwd.unit, "mL");
+  assert.ok(Math.abs(wwd.aiPercent - 27.5) < 1e-9);
+  assert.equal(productMeasure({ form: "wp", strength: 15 }).unit, "g");
+  // No guessing: a liquid with no label unit, no form, or an impossible density gives no answer.
+  assert.throws(() => productMeasure({ form: "sc", strength: 25 }));
+  assert.throws(() => productMeasure({ labelUnit: "gl", strength: 250 }));
+  assert.throws(() => productMeasure({ form: "sc", labelUnit: "ww", strength: 25, density: 5 }));
+  assert.throws(() => productMeasure({ form: "sc", labelUnit: "gl", strength: 1200 }));
+});

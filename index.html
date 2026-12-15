@@ -146,19 +146,28 @@
           </fieldset>
           <fieldset class="pickset">
             <legend>2. Your PBZ product (strength on the label, % or g/L)</legend>
-            <div class="picks four">
-              <label class="pick"><input type="radio" name="ai" value="10" /><span>10%<small>100 g/L</small></span></label>
-              <label class="pick"><input type="radio" name="ai" value="15" /><span>15%<small>150 g/L</small></span></label>
-              <label class="pick"><input type="radio" name="ai" value="20" /><span>20%<small>200 g/L</small></span></label>
-              <label class="pick"><input type="radio" name="ai" value="25" /><span>25%<small>250 g/L</small></span></label>
-              <label class="pick wide"><input type="radio" name="ai" value="other" /><span>Other strength</span></label>
-            </div>
-            <p class="hint label-check">Check the strength printed on your bottle. Choosing 10% when the bottle says 25% puts 2.5 times too much PBZ in the tank.</p>
-            <label class="field" id="aiOtherWrap" hidden>Label strength (%)<input type="number" inputmode="decimal" id="m_ai" min="0.1" max="100" step="0.5" /></label>
             <div class="picks two" role="radiogroup" aria-label="Product form">
-              <label class="pick"><input type="radio" name="form" value="sc" checked /><span>Liquid (SC)<small>measure in mL</small></span></label>
+              <label class="pick"><input type="radio" name="form" value="sc" /><span>Liquid (SC)</span></label>
               <label class="pick"><input type="radio" name="form" value="wp" /><span>Powder (WP)<small>weigh in grams</small></span></label>
             </div>
+            <div id="luWrap" hidden>
+              <p class="sublabel">How does the label give the strength?</p>
+              <div class="picks three" role="radiogroup" aria-label="How does the label give the strength?">
+                <label class="pick"><input type="radio" name="lu" value="gl" /><span>g/L</span></label>
+                <label class="pick"><input type="radio" name="lu" value="wv" /><span>% w/v</span></label>
+                <label class="pick"><input type="radio" name="lu" value="ww" /><span>% w/w, or just %</span></label>
+              </div>
+              <label class="field" id="densWrap" hidden>Density on the label (g/mL), if it gives one<input type="number" inputmode="decimal" id="m_dens" min="0.5" max="2" step="0.01" /></label>
+            </div>
+            <p class="sublabel">Strength on the label</p>
+            <div class="picks four">
+              <label class="pick"><input type="radio" name="ai" value="10" /><span><span class="pv">10%</span><span class="gv" hidden>100 g/L</span></span></label>
+              <label class="pick"><input type="radio" name="ai" value="15" /><span><span class="pv">15%</span><span class="gv" hidden>150 g/L</span></span></label>
+              <label class="pick"><input type="radio" name="ai" value="20" /><span><span class="pv">20%</span><span class="gv" hidden>200 g/L</span></span></label>
+              <label class="pick"><input type="radio" name="ai" value="25" /><span><span class="pv">25%</span><span class="gv" hidden>250 g/L</span></span></label>
+              <label class="pick wide"><input type="radio" name="ai" value="other" /><span>Other strength</span></label>
+            </div>
+            <label class="field" id="aiOtherWrap" hidden><span class="pv">Label strength (%)</span><span class="gv" hidden>Label strength (g/L)</span><input type="number" inputmode="decimal" id="m_ai" min="0.1" max="100" step="0.5" /></label>
           </fieldset>
           <fieldset class="pickset">
             <legend>3. Which trees</legend>

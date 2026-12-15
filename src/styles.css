@@ -483,6 +483,10 @@ main.wrap { padding-bottom: 84px; }
 
 /* Calculator choice buttons: every group uses the same equal-size cards */
 .picks.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.picks.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 379px) { .picks.three { grid-template-columns: 1fr; } }
+.sublabel { font-weight: 650; margin: 14px 0 8px; }
+.result .label-check { margin: 0 0 10px; }
 .picks { align-items: stretch; }
 .pick span { height: 100%; }
 .mix-missing { border-left: 4px solid var(--line); }

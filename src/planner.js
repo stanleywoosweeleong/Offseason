@@ -225,8 +225,34 @@ export function pbzMix({ ppm, litres, aiPercent }) {
 }
 
 /**
+ * How a product is measured, from what its label says.
+ *   Powder (form "wp"): weighed in grams; the label % is by weight.
+ *   Liquid (form "sc"): measured in mL only when the label gives g/L or % w/v, or gives % w/w together
+ *   with its density (g a.i. per 100 mL = % w/w × density). A % w/w, or a plain %, with no density is
+ *   by weight, so the liquid is weighed in grams.
+ * Returns { aiPercent, unit, liquid }: aiPercent is g a.i. per 100 mL when unit is "mL", per 100 g when "g".
+ * strength is the number on the label, in that label's unit (g/L or %).
+ */
+export function productMeasure({ form, labelUnit, strength, density }) {
+  if (form !== "sc" && form !== "wp") throw new Error("Choose whether your product is a liquid or a powder.");
+  if (!Number.isFinite(strength) || strength <= 0) throw new Error("Label strength must be a positive number.");
+  if (form === "wp") return { aiPercent: strength, unit: "g", liquid: false };
+  if (labelUnit === "gl") {
+    if (strength > 1000) throw new Error("A label cannot give more than 1,000 g/L.");
+    return { aiPercent: strength / 10, unit: "mL", liquid: true };
+  }
+  if (labelUnit === "wv") return { aiPercent: strength, unit: "mL", liquid: true };
+  if (labelUnit === "ww") {
+    if (density === undefined || density === null || Number.isNaN(density)) return { aiPercent: strength, unit: "g", liquid: true };
+    if (!(density >= 0.5 && density <= 2)) throw new Error("Density must be between 0.5 and 2 g/mL.");
+    return { aiPercent: strength * density, unit: "mL", liquid: true };
+  }
+  throw new Error("Choose how your label gives the strength.");
+}
+
+/**
  * Farmer's tank mix: product per tank of water, and how many tanks an orchard needs.
- * Product amount is grams for a powder (WP) or mL for a liquid (SC, taking % as weight per volume).
+ * aiPercent comes from productMeasure: per 100 mL for a liquid measured in mL, per 100 g for anything weighed.
  */
 export function tankMix({ ppm, tankLitres, aiPercent, litresPerTree, trees = 1 }) {
   if (![tankLitres, litresPerTree, trees].every((n) => Number.isFinite(n) && n > 0)) {
