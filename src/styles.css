@@ -527,3 +527,5 @@ ol.steps .gstep p { margin: 0; font-size: 1rem; line-height: 1.6; }
 .wicon { width: 1.25em; height: 1.25em; vertical-align: -0.25em; margin-right: 0.25rem; }
 .labelcheck { margin: 0.7rem 0 0.4rem; padding: 0.55rem 0.7rem; border-left: 5px solid var(--stop); background: var(--surface); color: var(--ink); }
 .labelcheck b { color: var(--stop); }
+/* The strength tiles hold a label inside the tile's span: draw it as plain text, not a second box */
+.pick span span { flex: none; display: inline; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; }
