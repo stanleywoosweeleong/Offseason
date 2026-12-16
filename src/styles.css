@@ -153,7 +153,7 @@ details.card > summary { margin: -2px 0; }
 .ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
 .ghost.small { min-height: 36px; padding: 0 12px; font-size: 0.85rem; }
 .form .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9rem; margin: 12px 0; }
-input[type="date"], input[type="number"], input[type="search"], select {
+input[type="date"], input[type="number"], input[type="search"], #mixForm input[type="text"], select {
   font: inherit; font-size: max(16px, 1rem); /* 16px or more stops iOS zooming on focus */
   min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); width: 100%; min-width: 0;
 }
