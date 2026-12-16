@@ -529,3 +529,5 @@ ol.steps .gstep p { margin: 0; font-size: 1rem; line-height: 1.6; }
 .labelcheck b { color: var(--stop); }
 /* The strength tiles hold a label inside the tile's span: draw it as plain text, not a second box */
 .pick span span { flex: none; display: inline; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; }
+/* When one label in a pair wraps to two lines, keep both boxes on the same line */
+#mixForm .grid2 .field { justify-content: space-between; }
