@@ -44,11 +44,14 @@ const txt = (p, sel) => p.evaluate((s) => document.querySelector(s).textContent.
   await tap(p, "[data-tab=pbz]"); await tap(p, "[data-sub=mix]");
   // No pre-filled figures: nothing chosen, no dose shown until every input is filled
   const prefilled = await p.evaluate(() => ({
-    radios: [...document.querySelectorAll("#mixForm input[type=radio]:checked")].map((r) => r.name).filter((n) => n !== "form"),
-    numbers: ["m_tank", "m_ai", "m_ppm", "m_trees", "m_l"].filter((id) => document.getElementById(id).value !== ""),
+    radios: [...document.querySelectorAll("#mixForm input[type=radio]:checked")].map((r) => r.name).filter((n) => n !== "form" && n !== "mode"),
+    numbers: ["m_tank", "m_ai", "m_ppm", "m_trees", "m_l", "m_amt", "m_flowL", "m_flowS", "m_tsec"].filter((id) => document.getElementById(id).value !== ""),
   }));
   check("calculator starts with no pre-filled figures", !prefilled.radios.length && !prefilled.numbers.length, JSON.stringify(prefilled));
   check("no dose until all inputs are chosen", (await txt(p, "#mixOut")).includes("To see your dose"));
+  await tap(p, "#mixForm input[name=mode][value=ppm]");
+  await tap(p, "#mixForm input[name=form][value=sc]");
+  await tap(p, "#mixForm input[name=lu][value=wv]");
   await tap(p, "#mixForm input[name=ai][value='25']");
   await tap(p, "#mixForm input[name=dose][value='1000']");
   await p.fill("#m_trees", "1");
@@ -61,7 +64,7 @@ const txt = (p, sel) => p.evaluate((s) => document.querySelector(s).textContent.
   // 1b. Overdose warning still fires
   await p.fill("#m_tank", "16");
   await p.evaluate(() => { document.querySelector("#m_ppm").value = "2000"; document.querySelector("#m_ppm").dispatchEvent(new Event("input", { bubbles: true })); });
-  check("overdose warning above 1,500 ppm", (await txt(p, "#mixOut")).includes("Risk of overdosing"));
+  check("overdose warning above 1,500 ppm", (await txt(p, "#mixOut")).includes("Too strong: this tank is 2,000 ppm"));
 
   // 2. Custom stage lengths survive a reload
   await tap(p, "[data-tab=planner]");

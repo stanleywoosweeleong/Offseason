@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SOURCES } from "../src/sources.js";
-import { STAGES, PBZ_TRIALS, PBZ_SAFETY, CHECKLIST } from "../src/guide.js";
+import { STAGES, PBZ_TRIALS, PBZ_SAFETY, CHECKLIST, SPRAY_GUN_SOURCES } from "../src/guide.js";
 import { buildTimeline, CULTIVAR_PRESETS } from "../src/planner.js";
 import { LIBRARY } from "../src/library.js";
 import { RAIN_SOURCES } from "../src/regions.js";
@@ -19,6 +19,7 @@ test("every cited source ID exists in sources.js", () => {
     ...MICROBES.flatMap((m) => m.sources),
     ...OTHER_CROPS.flatMap((p) => p.sources),
     ...TRIAZOLES.flatMap((t) => t.sources),
+    ...SPRAY_GUN_SOURCES,
   ];
   for (const id of ids) assert.ok(SOURCES[id], `missing source: ${id}`);
 });
@@ -43,6 +44,7 @@ test("one topic: every source is cited somewhere, every point and checklist item
     ...MICROBES.flatMap((m) => m.sources),
     ...OTHER_CROPS.flatMap((p) => p.sources),
     ...TRIAZOLES.flatMap((t) => t.sources),
+    ...SPRAY_GUN_SOURCES,
   ]);
   for (const id of Object.keys(SOURCES)) assert.ok(cited.has(id), `source ${id} is not cited anywhere`);
   const stageIds = new Set(STAGES.map((s) => s.id));

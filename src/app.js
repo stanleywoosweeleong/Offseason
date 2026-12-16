@@ -1,11 +1,11 @@
 import { SOURCES } from "./sources.js";
-import { STAGES, GAPS, CHECKLIST, PBZ_TRIALS, PBZ_SAFETY, PROTOCOL } from "./guide.js";
+import { STAGES, GAPS, CHECKLIST, PBZ_TRIALS, PBZ_SAFETY, PROTOCOL, SPRAY_GUN_SOURCES } from "./guide.js";
 import { LIBRARY } from "./library.js";
 import { MICROBES, NO_FUNGI, CLEANUP_GROUPS, OTHER_CROPS, TRIAZOLES, TRIAZOLE_ADVICE } from "./cleanup.js";
 import { REGIONS, RAIN_SOURCES, wetMonths, monthRuns } from "./regions.js";
 import { LEVEL, EFFECT_LABEL, TEST_LABEL, TRI_LABEL } from "./labels.js";
 import { LANGS, LANG_MENU, LOCALE, loadLang, lang, tr, trf, applyStatic } from "./i18n.js";
-import { planFromHarvest, planFromSpray, pbzMix, tankMix, productMeasure, rainyMonthsInWindow, addDays, isoDate, PBZ_RECOMMENDED_PPM, CULTIVAR_PRESETS, buildProtocol } from "./planner.js";
+import { planFromHarvest, planFromSpray, pbzMix, productMeasure, farmerMix, readNumber, amountUnit, flowRate, rainyMonthsInWindow, addDays, isoDate, PBZ_RECOMMENDED_PPM, CULTIVAR_PRESETS, buildProtocol } from "./planner.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -442,113 +442,219 @@ $("#tab-planner .form").addEventListener("change", renderPlan);
 // ---------- Mix ----------
 const radio = (name) => document.querySelector(`input[name=${name}]:checked`)?.value;
 const num = (n, d = 0) => Number(n.toFixed(d)).toLocaleString(loc(), { maximumFractionDigits: d });
+// Up to 2 decimals for small amounts, whole numbers for big ones.
+const qty = (n) => num(n, n < 10 ? 2 : n < 100 ? 1 : 0);
+const amtText = (v, unit) => (unit === "g"
+  ? (v >= 1000 ? `${qty(v)} g (${qty(v / 1000)} kg)` : `${qty(v)} g`)
+  : (v >= 1000 ? `${qty(v)} mL (${qty(v / 1000)} L)` : `${qty(v)} mL`));
+const secText = (sec) => {
+  sec = Math.round(sec);
+  if (sec < 90) return trf("{n} seconds", { n: num(sec) });
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return r ? trf("{m} min {s} s", { m: num(m), s: num(r) }) : trf("{m} min", { m: num(m) });
+};
+
+// Spray-gun test pictures (no words inside), drawn in code so they work offline.
+const svgw = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
+const KK = 'stroke="#3B3B3B" stroke-width="2.5"';
+const r1 = (n) => Math.round(n * 10) / 10;
+function bucketSvg(x, y, w, lvl) {
+  const hh = w * 1.1, t = w * 0.1, yw = y + hh * (1 - lvl), a = t * (1 - lvl);
+  return `<path d="M${x} ${y}h${w}l-${t} ${hh}h-${w - 2 * t}z" fill="#EAF3FA" ${KK}/><path d="M${r1(x + a + 1.3)} ${r1(yw)}L${r1(x + w - a - 1.3)} ${r1(yw)}L${r1(x + w - t - 1.3)} ${r1(y + hh - 1.3)}L${r1(x + t + 1.3)} ${r1(y + hh - 1.3)}Z" fill="#5BA4D6"/>`;
+}
+const stopwSvg = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" ${KK}/><path d="M${x} ${y - r}v-3M${x - 3} ${y - r - 3}h6M${x} ${y}v-${r * 0.65}M${x} ${y}l${r * 0.45} ${r * 0.3}" ${KK} stroke-linecap="round" fill="none"/>`;
+const GUN = '<path d="M4 10h20l5 5" stroke="#3B3B3B" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M14 10v7" stroke="#3B3B3B" stroke-width="3.5" stroke-linecap="round"/>';
+const TREE = '<rect x="29" y="34" width="6" height="26" fill="#6B4A22"/><path d="M32 4C14 4 6 18 10 30c4 10 18 12 22 12s18-2 22-12C58 18 50 4 32 4z" fill="#2E7330"/>';
+const GUN_STEPS = [
+  [svgw(`<rect x="4" y="18" width="26" height="32" rx="3" fill="#5BA4D6" ${KK}/><path d="M30 40h6" ${KK}/><rect x="36" y="32" width="22" height="16" rx="2" fill="#3B3B3B"/><circle cx="41" cy="52" r="4" fill="#3B3B3B"/><circle cx="53" cy="52" r="4" fill="#3B3B3B"/><circle cx="47" cy="20" r="8" fill="#fff" ${KK}/><path d="M47 20l5-4" stroke="#C0392B" stroke-width="2.5" stroke-linecap="round"/><path d="M47 28v4" ${KK}/>`),
+    () => tr("Fill the tank with clean water only. Start the pump and set the pressure and nozzle the way you spray PBZ.")],
+  [svgw(`${GUN}<path d="M30 17l-2 8M33 17v9M36 17l2 8" stroke="#5BA4D6" stroke-width="2.5" stroke-linecap="round"/>${bucketSvg(18, 28, 30, 0.45)}${stopwSvg(52, 14, 9)}`),
+    () => tr("Take a bucket with litre marks. Start your phone’s stopwatch the moment you open the gun, and spray into the bucket. Close the gun after 30 seconds, or close it when the water reaches a litre mark and stop the stopwatch at the same time.")],
+  [svgw(`${bucketSvg(10, 10, 40, 0.55)}<path d="M44 16h4M45 26h4M46 36h4M47 46h4" ${KK}/><path d="M58 33h-8" stroke="#C0392B" stroke-width="3" stroke-linecap="round"/><path d="M52 29l-3 4 3 4" stroke="#C0392B" stroke-width="3" fill="none" stroke-linecap="round"/>`),
+    () => tr("Read how many litres are in the bucket, and type the litres and the seconds into the two boxes above.")],
+  [svgw(`${bucketSvg(2, 22, 18, 0.5)}${bucketSvg(23, 22, 18, 0.5)}${bucketSvg(44, 22, 18, 0.5)}${stopwSvg(32, 10, 7)}`),
+    () => tr("Do it 3 times and use the average.")],
+  [svgw(`<g transform="translate(-6 2) scale(.9)">${TREE}</g><path d="M60 40h-12l-4-4" stroke="#3B3B3B" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M42 33l-4-3M42 37h-5M42 41l-4 3" stroke="#5BA4D6" stroke-width="2.5" stroke-linecap="round"/>${stopwSvg(52, 14, 9)}`),
+    () => tr("Don’t know your litres per tree? Still with water only, spray one average-sized tree the way you normally do, until both leaf sides are wet just before it drips, and note the seconds. Type them into “Seconds to spray one tree”, and the app works out the litres per tree.")],
+  [svgw(`<circle cx="32" cy="32" r="14" fill="#fff" ${KK}/><path d="M32 32l7-6" stroke="#C0392B" stroke-width="3" stroke-linecap="round"/><path d="M32 4a28 28 0 1 1-24 14" stroke="#2E7330" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M4 12l4 7 7-4" stroke="#2E7330" stroke-width="3.5" fill="none" stroke-linecap="round"/>`),
+    () => tr("Test again whenever you change the pressure or the nozzle.")],
+];
+function renderGunSteps() {
+  $("#gunSteps").innerHTML = GUN_STEPS.map(([svg, text]) => `<li><div class="gstep">${svg}<p>${esc(text())}</p></div></li>`).join("");
+  $("#gunCites").innerHTML = cites(SPRAY_GUN_SOURCES);
+}
+const WARN_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 46 43H2Z" fill="#A3201B"/><rect x="21.5" y="16" width="5" height="15" rx="2" fill="#fff"/><circle cx="24" cy="36.5" r="2.8" fill="#fff"/></svg>';
+const pctText = (p) => `${num(p, p < 10 ? 1 : 0)}%`;
+
+const MIX_NUMS = ["m_tank", "m_ai", "m_dens", "m_ppm", "m_trees", "m_l", "m_amt", "m_flowL", "m_flowS", "m_tsec"];
 function renderMix() {
   const tankSel = radio("tank"), aiSel = radio("ai"), form = radio("form"), lu = radio("lu");
+  const mode = radio("mode") || "ml";
   const gl = form === "sc" && lu === "gl";
   $("#tankOtherWrap").hidden = tankSel !== "other";
   $("#aiOtherWrap").hidden = aiSel !== "other";
   $("#luWrap").hidden = form !== "sc";
   $("#densWrap").hidden = !(form === "sc" && lu === "ww");
+  $("#amtWrap").hidden = mode !== "ml";
+  $("#ppmWrap").hidden = mode !== "ppm";
   // The strength tiles and the "Other" box read in g/L when the label gives g/L.
   document.querySelectorAll("#mixForm .pv").forEach((el) => (el.hidden = gl));
   document.querySelectorAll("#mixForm .gv").forEach((el) => (el.hidden = !gl));
-  $("#m_ai").max = gl ? "1000" : "100";
+  const unitPick = amountUnit(radio("amtU"), form);
+  $("#amtUnit").textContent = unitPick === "l" ? "L" : unitPick === "g" ? "g" : "mL";
   saveMix();
-  // No pre-filled figures: the dose appears only once the farmer has chosen every input.
-  const filled = (sel) => $(sel).value.trim() !== "";
-  const missing = [
-    (!tankSel || (tankSel === "other" && !filled("#m_tank"))) && tr("your tank size"),
-    !form && tr("whether your product is a liquid or a powder"),
-    form === "sc" && !lu && tr("how your label gives the strength"),
-    (!aiSel || (aiSel === "other" && !filled("#m_ai"))) && tr("the strength on your PBZ label"),
-    !filled("#m_ppm") && tr("which trees you are spraying"),
-    !filled("#m_trees") && tr("the number of trees"),
-    !filled("#m_l") && tr("the litres you spray per tree"),
-  ].filter(Boolean);
-  if (missing.length) {
-    $("#mixOut").innerHTML = `<div class="card mix-missing"><p><b>${esc(tr("To see your dose, choose:"))}</b></p><ul>${missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>`;
+  const out = $("#mixOut");
+  // Only boxes on screen count. A box that can't be read stops everything, so nothing is worked out from a guess.
+  const form$ = $("#mixForm");
+  const shown = (id) => { const h = $(`#${id}`).closest("[hidden]"); return !h || !form$.contains(h); };
+  const raw = (id) => $(`#${id}`).value.trim();
+  const val = (id) => (shown(id) && raw(id) !== "" ? readNumber(raw(id)) : NaN);
+  if (MIX_NUMS.some((id) => shown(id) && raw(id) !== "" && Number.isNaN(readNumber(raw(id))))) {
+    out.innerHTML = `<div class="card mix-missing"><p><b>${esc(tr("A number can’t be read. Use a dot for decimals, for example 2.5, not a comma."))}</b></p></div>`;
     return;
   }
-  const tank = tankSel === "other" ? Number($("#m_tank").value) : Number(tankSel);
+  const filled = (id) => shown(id) && raw(id) !== "";
+  const tank = tankSel === "other" ? val("m_tank") : Number(tankSel);
+  const productMissing = [
+    !form && tr("whether your product is a liquid or a powder"),
+    form === "sc" && !lu && tr("how your label gives the strength"),
+    (!aiSel || (aiSel === "other" && !filled("m_ai"))) && tr("the strength on your PBZ label"),
+  ].filter(Boolean);
   // The number printed on the label, in the label's own unit: a tile is a %, or 10 times that in g/L.
-  const label = aiSel === "other" ? Number($("#m_ai").value) : Number(aiSel) * (gl ? 10 : 1);
-  const ppm = Number($("#m_ppm").value), litres = Number($("#m_l").value);
-  const trees = Math.round(Number($("#m_trees").value));
-  const out = $("#mixOut");
+  const label = aiSel === "other" ? val("m_ai") : Number(aiSel) * (gl ? 10 : 1);
+  const density = form === "sc" && lu === "ww" && filled("m_dens") ? val("m_dens") : undefined;
+  let pm = null;
   try {
-    const density = form === "sc" && lu === "ww" && filled("#m_dens") ? Number($("#m_dens").value) : undefined;
-    const pm = productMeasure({ form, labelUnit: lu, strength: label, density });
-    const ai = pm.aiPercent, unit = pm.unit;
-    const what = form === "wp" ? trf("{p}% powder (WP)", { p: num(label, 1) })
-      : lu === "gl" ? trf("{p} g/L liquid (SC)", { p: num(label, 1) })
-      : lu === "wv" ? trf("{p}% w/v liquid (SC)", { p: num(label, 1) })
-      : trf("{p}% w/w liquid (SC)", { p: num(label, 1) });
-    // What the bottle or packet must say for this result to be right. Shown right above the result.
-    const check = form === "wp" ? trf("Label check: the packet must say {v}%. Choosing 10% when the packet says 25% puts 2.5 times too much PBZ in the tank.", { v: num(label, 1) })
-      : lu === "gl" ? trf("Label check: the bottle must say {v} g/L. If it gives only %, or % w/w, choose “% w/w, or just %”.", { v: num(label, 1) })
-      : lu === "wv" ? trf("Label check: the bottle must say {v}% w/v. If it gives only %, or % w/w, choose “% w/w, or just %”.", { v: num(label, 1) })
-      : unit === "mL" ? trf("Label check: the bottle must give {v}% w/w and a density of {d} g/mL.", { v: num(label, 1), d: num(density, 2) })
-      : tr("Label check: this label's % is by weight, so it can't be turned into mL without the density. Weigh this liquid in grams, or enter the density if the label gives one.");
-    const big = (x) => (x >= 1000 && unit === "g" ? `${num(x / 1000, 2)} kg` : x >= 1000 ? `${num(x / 1000, 2)} L` : `${num(x, x < 20 ? 1 : 0)} ${unit}`);
-    const r = tankMix({ ppm, tankLitres: tank, aiPercent: ai, litresPerTree: litres, trees });
-    const msg = {
-      ok: `<p class="good">${tr("✓ Within the rate recommended for mature trees (1,000–1,500 ppm).")}</p>${cites(["pham2022", "chandraparnik1993"])}`,
-      high: `<p class="warn">${tr("⚠ Stronger than recommended. Overdosing is common, adds no proven benefit and builds up residue in the soil.")}</p>${cites(["pham2022"])}`,
-      low: `<p class="note">${tr("Lighter than the mature-tree rate. Young 'Monthong' trees did well on this; mature trees may respond less.")}</p>${cites(["wiangsamut2022", "chandraparnik1993"])}`,
-    }[r.status];
-    const perTree = (r.aiPerTank / tank) * litres;
-    const overdose = [];
-    if (r.status === "high") overdose.push(tr("Too strong. This mix is above 1,500 ppm, the highest rate recommended for durian. Overdosed durian trees can stop growing new leaves, decline slowly, or fail to flower well next season, and the extra PBZ stays in the soil. Go back to \"Mature trees\" unless an adviser has told you otherwise."));
-    if (perTree > 32) overdose.push(trf("Too much per tree. Each tree would get {g} g of active ingredient, more than any durian trial used (at most 32 g, on big trees sprayed with 20 L). Spray less per tree: wet the leaves, do not soak them.", { g: num(perTree, 1) }));
-    const danger = overdose.length ? `<div class="danger" role="alert"><b>${tr("⚠ Risk of overdosing")}</b>${overdose.map((x) => `<p>${esc(x)}</p>`).join("")}${cites(["grewal2023", "subhadrabandhu1998", "tri2011"])}</div>` : "";
-    const lowDose = perTree < 12 && r.status !== "low" ? `<p class="note">${trf("Each tree gets only {g} g of active ingredient. For an 8–10-year tree Hâu & Hiếu's minimum is about 12–15 g, so spray 10–12 L per tree.", { g: num(perTree, 1) })}</p>` : "";
-    const treesPerTank = r.treesPerTank >= 1
-      ? trf("One tank sprays about {n} trees at {l} L each.", { n: `<b>${num(r.treesPerTank, 1)}</b>`, l: num(litres, 1) })
-      : trf("Each tree needs about {n} tanks ({l} L).", { n: `<b>${num(1 / r.treesPerTank, 1)}</b>`, l: num(litres, 1) });
-    const orchard = trees > 1 || r.tanks > 1
-      ? `<h3>${trees > 1 ? trf("For {n} trees", { n: num(trees) }) : tr("For 1 tree")}</h3>
-         <p>${trf(r.tanks > 1 ? "You need {l} L of spray: mix {n} tanks of {t} L, using {p} of product in total." : "You need {l} L of spray: mix 1 tank of {t} L, using {p} of product in total.", { l: `<b>${num(r.totalLitres, 2)}</b>`, n: `<b>${num(r.tanks)}</b>`, t: num(tank, 2), p: `<b>${big(r.productTotal)}</b>` })}</p>`
-      : "";
-    const leftover = r.leftoverLitres >= 1 ? `<p class="hint">${trf("The last tank will have about {l} L left over. Mix a smaller last batch rather than pouring leftover PBZ on the ground: it stays in the soil for months.", { l: num(r.leftoverLitres, 1) })}</p>` : "";
-    out.innerHTML = `
-      <div class="card result${overdose.length ? " over" : ""}">
-        <p class="label-check"><b>${esc(check)}</b></p>
-        ${danger}
-        <h3>${trf("Put in each {t} L tank of water", { t: num(tank, 2) })}</h3>
-        <p class="big">${big(r.productPerTank)} <span>${esc(trf("of {product}", { product: what }))}</span></p>
-        <p>${treesPerTank}</p>
-        ${orchard}${leftover}${lowDose}${msg}
-        <p class="hint">${unit === "mL" ? tr("Measure liquid with a measuring cylinder or syringe.") : pm.liquid ? tr("Weigh this liquid on a kitchen scale: put an empty cup on the scale, press zero, then pour slowly up to this weight.") : tr("Weigh powder on a kitchen scale; spoon and bottle-cap measures vary a lot between products.")} ${tr("Mix the product in a little water first, then top up the tank. Wear gloves and a mask.")}</p>
-        <p class="hint"><b>${tr("Where to spray:")}</b> ${tr("both sides of the mature leaves, plus the main branches inside the canopy, until the leaves are wet but not dripping. Lay the plastic over the beds about a week before, so drips land on plastic, not soil.")}</p>
-        <details class="adv"><summary>${tr("Scientist view")}</summary><p class="hint">${trf("{ppm} ppm active ingredient = {g} g a.i. per {t} L tank, about {gt} g a.i. per tree.", { ppm: num(ppm), g: num(r.aiPerTank, 1), t: num(tank, 2), gt: num(perTree, 1) })}</p></details>
-      </div>`;
+    if (!productMissing.length) pm = productMeasure({ form, labelUnit: lu, strength: label, density });
+    const r = farmerMix({
+      mode, tankLitres: tank, form, measure: pm, ppm: val("m_ppm"), amount: val("m_amt"), unitPicked: radio("amtU"),
+      litresPerTree: val("m_l"), trees: Math.round(val("m_trees")), flowLitres: val("m_flowL"), flowSeconds: val("m_flowS"), treeSeconds: val("m_tsec"),
+    });
+    const missing = [
+      !(tank > 0) && tr("your tank size"),
+      ...(mode === "ppm" ? productMissing : []),
+      mode === "ml" && !(val("m_amt") > 0) && tr("how much product goes into one tank"),
+      mode === "ppm" && !(val("m_ppm") > 0) && tr("which trees you are spraying"),
+    ].filter(Boolean);
+    if (!r) {
+      const flow = flowRate(val("m_flowL"), val("m_flowS"));
+      const gunOnly = flow > 0 ? `<div class="card result"><p>${trf("Spray gun output: {f} L per minute.", { f: `<b>${num(flow * 60, 1)}</b>` })}</p>${tank > 0 ? `<p>${trf("One {t} L tank lasts about {time}.", { t: num(tank, 2), time: `<b>${secText(tank / flow)}</b>` })}</p>` : ""}</div>` : "";
+      out.innerHTML = `${gunOnly}<div class="card mix-missing"><p><b>${esc(tr("To see your dose, choose:"))}</b></p><ul>${missing.map((m) => `<li>${esc(m)}</li>`).join("")}</ul></div>`;
+      return;
+    }
+    out.innerHTML = mixResultHTML(r, pm, { form, lu, label, density, missing: productMissing });
   } catch (err) {
     out.innerHTML = `<div class="card warn">${esc(tr(err.message))}</div>`;
   }
 }
+
+function mixResultHTML(r, pm, { form, lu, label, density, missing }) {
+  const tank = r.tank, unit = r.unit;
+  if (r.impossible) {
+    return `<div class="card result stop"><div class="alarm" role="alert">${WARN_SVG}<div><p class="at"><b>${esc(tr("That is more product than the water in the tank."))}</b></p><p>${esc(tr("Check the amount and the unit (mL, L or g)."))}</p></div></div></div>`;
+  }
+  const what = !pm ? "" : form === "wp" ? trf("{p}% powder (WP)", { p: num(label, 1) })
+    : lu === "gl" ? trf("{p} g/L liquid (SC)", { p: num(label, 1) })
+    : lu === "wv" ? trf("{p}% w/v liquid (SC)", { p: num(label, 1) })
+    : trf("{p}% w/w liquid (SC)", { p: num(label, 1) });
+  // What the bottle or packet must say for this result to be right. Shown right above the result.
+  const check = !pm ? "" : form === "wp" ? trf("Label check: the packet must say {v}%. Choosing 10% when the packet says 25% puts 2.5 times too much PBZ in the tank.", { v: num(label, 1) })
+    : lu === "gl" ? trf("Label check: the bottle must say {v} g/L. If it gives only %, or % w/w, choose “% w/w, or just %”.", { v: num(label, 1) })
+    : lu === "wv" ? trf("Label check: the bottle must say {v}% w/v. If it gives only %, or % w/w, choose “% w/w, or just %”.", { v: num(label, 1) })
+    : pm.unit === "mL" ? trf("Label check: the bottle must give {v}% w/w and a density of {d} g/mL.", { v: num(label, 1), d: num(density, 2) })
+    : tr("Label check: this label's % is by weight, so it can't be turned into mL without the density. Weigh this liquid in grams, or enter the density if the label gives one.");
+  let top = "";
+  if (r.why) {
+    // The ppm can't be worked out, so say plainly that the strength can't be checked, and why.
+    const reason = r.why === "noprod"
+      ? trf("To see the ppm, choose {what} above.", { what: missing.join(", ") })
+      : !pm.liquid ? tr("A powder is weighed: pick g to see the ppm.")
+      : pm.unit === "g" ? tr("The label gives only % or % w/w (by weight) and no density is filled in, so mL can’t be turned into ppm. Fill in the density from the label, or weigh it in g.")
+      : tr("This liquid’s label gives its strength by volume, so measure it in mL or L to see the ppm.");
+    top = `<p class="labelcheck" role="alert"><b>${WARN_SVG.replace("<svg ", '<svg class="wicon" ')}${esc(tr("Strength can’t be checked."))}</b> ${esc(reason)} ${esc(tr("So the app can’t warn you if this tank is stronger than 1,500 ppm, the highest rate recommended for durian."))}</p>`;
+  } else if (check) top = `<p class="label-check"><b>${esc(check)}</b></p>`;
+
+  const a = r.alarm;
+  const alarm = a ? `<div class="alarm" role="alert">${WARN_SVG}<div>
+      <p class="at"><b>${esc(trf("Too strong: this tank is {ppm} ppm", { ppm: num(a.ppm) }))}</b></p>
+      <p>${esc(trf("That is {over} ppm ({pct}) above 1,500 ppm, the highest rate recommended for durian. Overdosed durian trees can stop growing new leaves, decline slowly, or fail to flower well next season, and the extra PBZ stays in the soil.", { over: num(a.over), pct: pctText(a.pct) }))}</p>
+      ${a.survey ? `<p>${esc(tr("It is also above 1,816 ppm, the average of the Tiền Giang growers who sprayed more than the recommended rate."))}</p>` : ""}
+      <p><b>${r.mode === "ml" && a.maxPerTank ? esc(trf("To bring it down to 1,500 ppm, put no more than {amt} in this tank.", { amt: amtText(a.maxPerTank, unit) })) : esc(tr("Change the ppm above to 1,500 or less."))}</b></p>
+      ${cites(["pham2022", "grewal2023", "subhadrabandhu1998"])}
+    </div></div>` : "";
+  // Offseason's own per-tree check: more active ingredient per tree than any durian trial used.
+  const perTreeHigh = r.aiPerTree > 32 ? `<div class="danger" role="alert"><b>${tr("⚠ Risk of overdosing")}</b><p>${esc(trf("Too much per tree. Each tree would get {g} g of active ingredient, more than any durian trial used (at most 32 g, on big trees sprayed with 20 L). Spray less per tree: wet the leaves, do not soak them.", { g: num(r.aiPerTree, 1) }))}</p>${cites(["tri2011"])}</div>` : "";
+  const mixHow = `<p class="hint">${unit === "mL" ? tr("Measure liquid with a measuring cylinder or syringe.") : pm?.liquid ? tr("Weigh this liquid on a kitchen scale: put an empty cup on the scale, press zero, then pour slowly up to this weight.") : tr("Weigh powder on a kitchen scale; spoon and bottle-cap measures vary a lot between products.")} ${tr("Mix the product in a little water first, then top up the tank. Wear gloves and a mask.")}</p>`;
+  const msg = !r.ppm || r.status === "high" ? "" : {
+    ok: `<p class="good">${tr("✓ Within the rate recommended for mature trees (1,000–1,500 ppm).")}</p>${cites(["pham2022", "chandraparnik1993"])}`,
+    low: `<p class="note">${tr("Lighter than the mature-tree rate. Young 'Monthong' trees did well on this; mature trees may respond less.")}</p>${cites(["wiangsamut2022", "chandraparnik1993"])}`,
+  }[r.status];
+  const lines = [];
+  if (r.ppm) {
+    const p = { ppm: `<b>${num(r.ppm)}</b>` };
+    lines.push(r.mode === "ml" ? trf("Strength (for reference): {ppm} ppm active ingredient.", p) : trf("Strength: {ppm} ppm active ingredient.", p));
+  }
+  lines.push(trf("Per litre of water: {a}.", { a: `<b>${amtText(r.perL, unit)}</b>` }));
+  lines.push(trf("Per 10 litres of water: {a}.", { a: `<b>${amtText(r.perL * 10, unit)}</b>` }));
+  if (r.aiPerTank) lines.push(trf("PBZ active ingredient in the tank: {g} g.", { g: `<b>${qty(r.aiPerTank)}</b>` }));
+  if (r.flow) {
+    lines.push(trf("Spray gun output: {f} L per minute.", { f: `<b>${num(r.flow * 60, 1)}</b>` }));
+    lines.push(trf("One {t} L tank lasts about {time}.", { t: num(tank, 2), time: `<b>${secText(r.tankSec)}</b>` }));
+  }
+  let treeBlock = "";
+  if (r.lpt) {
+    const tl = [];
+    if (r.lptFromTest) tl.push(trf("Litres per tree, from your spray-gun timing: {l} L.", { l: `<b>${num(r.lpt, 1)}</b>` }));
+    tl.push(r.aiPerTree
+      ? trf("Each tree gets {p} of product ({g} g of active ingredient).", { p: `<b>${amtText(r.prodPerTree, unit)}</b>`, g: num(r.aiPerTree, 1) })
+      : trf("Each tree gets {p} of product.", { p: `<b>${amtText(r.prodPerTree, unit)}</b>` }));
+    if (r.secPerTree) tl.push(trf("Spray each tree for about {time}.", { time: `<b>${secText(r.secPerTree)}</b>` }));
+    tl.push(r.treesPerTank >= 1
+      ? trf("One tank sprays about {n} trees at {l} L each.", { n: `<b>${num(r.treesPerTank, 1)}</b>`, l: num(r.lpt, 1) })
+      : trf("Each tree needs about {n} tanks ({l} L).", { n: `<b>${num(1 / r.treesPerTank, 1)}</b>`, l: num(r.lpt, 1) }));
+    treeBlock = tl.map((x) => `<p>${x}</p>`).join("");
+    if (r.aiPerTree && r.aiPerTree < 12 && r.status !== "low") treeBlock += `<p class="note">${trf("Each tree gets only {g} g of active ingredient. For an 8–10-year tree Hâu & Hiếu's minimum is about 12–15 g, so spray 10–12 L per tree.", { g: num(r.aiPerTree, 1) })}</p>`;
+    if (r.trees && (r.trees > 1 || r.tanks > 1)) {
+      treeBlock += `<h3>${r.trees > 1 ? trf("For {n} trees", { n: num(r.trees) }) : tr("For 1 tree")}</h3>
+        <p>${trf(r.tanks > 1 ? "You need {l} L of spray: mix {n} tanks of {t} L, using {p} of product in total." : "You need {l} L of spray: mix 1 tank of {t} L, using {p} of product in total.", { l: `<b>${num(r.totalLitres, 2)}</b>`, n: `<b>${num(r.tanks)}</b>`, t: num(tank, 2), p: `<b>${amtText(r.productTotal, unit)}</b>` })}</p>`;
+      if (r.leftoverLitres >= 1) treeBlock += `<p class="hint">${trf("The last tank will have about {l} L left over. Mix a smaller last batch rather than pouring leftover PBZ on the ground: it stays in the soil for months.", { l: num(r.leftoverLitres, 1) })}</p>`;
+    }
+  }
+  return `${top}
+    <div class="card result${a || perTreeHigh ? " over" : ""}${a ? " stop" : ""}">
+      <h3>${r.mode === "ml" ? trf("In your {t} L tank", { t: num(tank, 2) }) : trf("Put in each {t} L tank of water", { t: num(tank, 2) })}</h3>
+      <p class="big">${amtText(r.perTank, unit)}${what ? ` <span>${esc(trf("of {product}", { product: what }))}</span>` : ""}</p>
+      ${alarm}${perTreeHigh}${mixHow}
+      ${lines.map((x) => `<p>${x}</p>`).join("")}${msg}
+      ${treeBlock}
+      <p class="hint"><b>${tr("Where to spray:")}</b> ${tr("both sides of the mature leaves, plus the main branches inside the canopy, until the leaves are wet but not dripping. Lay the plastic over the beds about a week before, so drips land on plastic, not soil.")}</p>
+    </div>`;
+}
 // Remember the farmer's own entries (never defaults) so the next visit starts where they left off.
-const MIX_RADIOS = ["tank", "ai", "form", "lu", "dose"];
-const MIX_FIELDS = ["m_tank", "m_ai", "m_dens", "m_ppm", "m_trees", "m_l"];
+const MIX_RADIOS = ["tank", "ai", "form", "lu", "mode", "amtU", "dose"];
 function saveMix() {
   store.set("mix", {
     ...Object.fromEntries(MIX_RADIOS.map((n) => [n, radio(n) || ""])),
-    ...Object.fromEntries(MIX_FIELDS.map((id) => [id, $(`#${id}`).value])),
+    ...Object.fromEntries(MIX_NUMS.map((id) => [id, $(`#${id}`).value])),
   });
 }
 (function restoreMix() {
-  const m = store.get("mix", null);
-  if (!m) return;
+  const m = store.get("mix", null) || {};
+  // The 20 L container tile is gone: a saved 20 L tank becomes a custom 20 L tank.
+  if (m.tank === "20") { m.tank = "other"; m.m_tank = "20"; }
+  // Farmers who already used the ppm calculator keep it; everyone else starts with mL and litres.
+  if (!m.mode) m.mode = m.dose || m.m_ppm ? "ppm" : "ml";
   for (const n of MIX_RADIOS) {
     const el = m[n] && document.querySelector(`#mixForm input[name=${n}][value="${m[n]}"]`);
     if (el) el.checked = true;
   }
-  for (const id of MIX_FIELDS) if (m[id] != null) $(`#${id}`).value = m[id];
+  for (const id of MIX_NUMS) if (m[id] != null) $(`#${id}`).value = m[id];
 })();
 const mixForm = $("#mixForm");
 mixForm.addEventListener("change", (e) => {
   if (e.target.name === "dose") $("#m_ppm").value = e.target.value;
-  // A ppm typed in the Scientist view selects the matching tree type, or none if it matches no preset.
-  if (e.target.id === "m_ppm") document.querySelectorAll("#mixForm input[name=dose]").forEach((r) => (r.checked = r.value === e.target.value));
+  // A ppm typed in the box selects the matching tree type, or none if it matches no preset.
+  if (e.target.id === "m_ppm") document.querySelectorAll("#mixForm input[name=dose]").forEach((r) => (r.checked = readNumber(r.value) === readNumber(e.target.value)));
   renderMix();
 });
 mixForm.addEventListener("input", renderMix);
@@ -735,6 +841,7 @@ function renderAll() {
   renderOtherCrops();
   renderTriazoles();
   renderPlan();
+  renderGunSteps();
   renderMix();
   renderChecklist();
   renderLibrary($("#libSearch").value);

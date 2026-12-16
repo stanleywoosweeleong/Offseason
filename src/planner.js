@@ -273,6 +273,106 @@ export function tankMix({ ppm, tankLitres, aiPercent, litresPerTree, trees = 1 }
   };
 }
 
+/**
+ * Read a number the way Malaysian farmers type it: a dot is the decimal mark, a comma only separates thousands
+ * (1,250 or 1,250.5). Full-width digits from a Chinese keyboard are read too. Anything else, like 2,5, gives NaN
+ * rather than a guess. Blank gives NaN.
+ */
+export function readNumber(v) {
+  if (v === undefined || v === null) return NaN;
+  v = String(v).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[．。]/g, ".").replace(/，/g, ",").trim();
+  if (v === "") return NaN;
+  if (v.includes(",")) {
+    if (!/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) return NaN;
+    v = v.replace(/,/g, "");
+  }
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(v)) return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** The mean rate of the surveyed Tien Giang growers who overused PBZ (Pham et al. 2022). */
+export const PBZ_SURVEY_MEAN_PPM = 1816;
+
+/**
+ * Red alarm when a tank is stronger than the top recommended rate (1,500 ppm, Pham et al. 2022).
+ * Returns null at or under the top rate. maxPerTank is the most product (same unit as perTank) that stays at the top rate.
+ */
+export function strengthAlarm(ppm, perTank) {
+  const top = PBZ_RECOMMENDED_PPM.max;
+  if (!(ppm > top)) return null;
+  const a = { top, ppm, over: ppm - top, pct: (ppm / top - 1) * 100, survey: ppm > PBZ_SURVEY_MEAN_PPM };
+  if (perTank > 0) a.maxPerTank = (perTank * top) / ppm;
+  return a;
+}
+
+/** The unit the farmer measures the product in: their pick (ml, l or g), else g for a powder and mL otherwise. */
+export function amountUnit(picked, form) {
+  return picked === "ml" || picked === "l" || picked === "g" ? picked : form === "wp" ? "g" : "ml";
+}
+
+/** Spray-gun output from a bucket test: litres caught in so many seconds → litres per second (0 if not filled). */
+export function flowRate(litres, seconds) {
+  return litres > 0 && seconds > 0 ? litres / seconds : 0;
+}
+
+/**
+ * The whole farmer's calculator, in the farmer's order. Returns null until the tank and the amount (or the ppm) are in.
+ *   mode "ml":  the farmer says how much product goes into one tank, in mL, L or g. The ppm is worked out only
+ *               when the unit fits how the label gives the strength (measure from productMeasure); otherwise
+ *               `why` says why ("noprod": no product picked yet, "unit": unit doesn't fit the label).
+ *   mode "ppm": the farmer picks the ppm; needs a product measure.
+ * perTank, perL, prodPerTree and productTotal are in `unit` ("mL" or "g"). Optional orchard inputs (trees,
+ * litres per tree, spray-gun bucket test) add their lines when filled. form is the product chip ("sc", "wp" or "").
+ */
+export function farmerMix({ mode, tankLitres, form, measure = null, ppm, amount, unitPicked, litresPerTree, trees, flowLitres, flowSeconds, treeSeconds }) {
+  const tank = tankLitres;
+  if (!(tank > 0)) return null;
+  let r;
+  if (mode === "ml") {
+    // With no unit picked, the default follows the product chips (powder → g), never a half-read label.
+    const u = amountUnit(unitPicked, form);
+    if (!(amount > 0)) return null;
+    const perTank = u === "l" ? amount * 1000 : amount;
+    const unit = u === "g" ? "g" : "mL";
+    r = { mode, picked: u, unit, perTank, perL: perTank / tank };
+    if (!measure) r.why = "noprod";
+    else if (measure.unit !== unit) r.why = "unit";
+    else r.ppm = (perTank * measure.aiPercent * 10) / tank;
+  } else {
+    if (!measure || !(ppm > 0)) return null;
+    const m = pbzMix({ ppm, litres: tank, aiPercent: measure.aiPercent });
+    r = { mode: "ppm", unit: measure.unit, perTank: m.gramsProduct, perL: m.gramsProduct / tank, ppm };
+  }
+  r.tank = tank;
+  // More product than the water in the whole tank: a wrong unit or a typo, never a real mix.
+  r.impossible = r.perTank >= tank * 1000;
+  if (r.ppm > 0) {
+    r.aiPerTank = (r.ppm * tank) / 1000;
+    r.status = r.ppm > PBZ_RECOMMENDED_PPM.max ? "high" : r.ppm < PBZ_RECOMMENDED_PPM.min ? "low" : "ok";
+    r.alarm = strengthAlarm(r.ppm, r.perTank);
+  }
+  const flow = flowRate(flowLitres, flowSeconds);
+  if (flow > 0) { r.flow = flow; r.tankSec = tank / flow; }
+  let lpt = litresPerTree;
+  if (!(lpt > 0) && flow > 0 && treeSeconds > 0) { lpt = flow * treeSeconds; r.lptFromTest = true; }
+  if (lpt > 0) {
+    r.lpt = lpt;
+    r.prodPerTree = r.perL * lpt;
+    if (r.aiPerTank) r.aiPerTree = (r.aiPerTank / tank) * lpt;
+    r.treesPerTank = tank / lpt;
+    if (flow > 0) r.secPerTree = lpt / flow;
+    if (trees > 0) {
+      r.trees = trees;
+      r.totalLitres = lpt * trees;
+      r.tanks = Math.ceil(r.totalLitres / tank - 1e-9);
+      r.productTotal = r.perTank * r.tanks;
+      r.leftoverLitres = r.tanks * tank - r.totalLitres;
+    }
+  }
+  return r;
+}
+
 /** True if any day from start to end (inclusive) falls in a month the grower marked as rainy (0 = Jan). */
 export function rainInWindow(start, end, rainyMonths = []) {
   if (!rainyMonths.length) return false;

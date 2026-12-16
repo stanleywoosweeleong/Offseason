@@ -973,4 +973,33 @@ export const SOURCES = {
       "and phosphonate (trunk injection or bark spray) all reduced disease. Clean nursery stock is the first line " +
       "of defence.",
   },
+  wolf2010: {
+    short: "Wolf 2010 (Kansas State Univ.)",
+    cite: "Wolf, R.E. (2010, reviewed 2014). Hand sprayer calibration steps worksheet, MF2915. Kansas State University Research and Extension.",
+    url: "https://bookstore.ksre.ksu.edu/download/hand-sprayer-calibration-steps-worksheet_MF2915",
+    type: "University extension",
+    finding:
+      "Hand sprayer calibration: time how long it takes to spray a marked plot of about 340 sq ft (1/128 acre) at a " +
+      "normal pace, then catch the sprayer's output in a bucket or measuring cup for the same time at the same pressure.",
+  },
+  cipm_spraygun: {
+    short: "Pesticide Environmental Stewardship",
+    cite: "Pesticide Environmental Stewardship (Center for Integrated Pest Management). Calibrating a spray gun.",
+    url: "https://pesticidestewardship.org/calibration/spray-gun/",
+    type: "University extension",
+    finding:
+      "Spray-gun calibration: time how long it takes to spray a test area, at least three times, and use the average. " +
+      "Spray into a bucket for that average time and measure the water. If the output is more than 5% off, adjust the " +
+      "nozzle or pressure and calibrate again.",
+  },
+  uyeda2013: {
+    short: "Uyeda et al. 2013 (Univ. of Hawaii)",
+    cite: "Uyeda, J. et al. (2013). Sprayer calibration using the 1/128th method for handheld spray gun systems, PRRE-7. University of Hawaii CTAHR.",
+    url: "https://www.ctahr.hawaii.edu/oc/freepubs/pdf/PRRE-7.pdf",
+    type: "University extension",
+    finding:
+      "Handheld spray guns: time how long it takes to spray 340 sq ft with water, repeat and average the times, then " +
+      "spray into a container for that time without changing the pressure or nozzle. Denser or taller crops may need " +
+      "more spray, more time, or both.",
+  },
 };

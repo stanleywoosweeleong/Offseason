@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pbzMix, tankMix, planFromHarvest, planFromSpray, isoDate, rainRisk, DEFAULT_STAGES } from "../src/planner.js";
+import { pbzMix, tankMix, planFromHarvest, planFromSpray, isoDate, rainRisk, DEFAULT_STAGES, productMeasure, readNumber, strengthAlarm, amountUnit, flowRate, farmerMix } from "../src/planner.js";
 
 test("pbzMix reproduces the Wiangsamut 2022 recipe (750 ppm, 20 L, 25% WP → 60 g)", () => {
   const r = pbzMix({ ppm: 750, litres: 20, aiPercent: 25 });
@@ -198,4 +198,89 @@ test("productMeasure: a liquid is measured in mL only when its label allows it",
   assert.throws(() => productMeasure({ labelUnit: "gl", strength: 250 }));
   assert.throws(() => productMeasure({ form: "sc", labelUnit: "ww", strength: 25, density: 5 }));
   assert.throws(() => productMeasure({ form: "sc", labelUnit: "gl", strength: 1200 }));
+});
+
+test("readNumber: dot decimals, comma thousands, full-width digits; anything else is unreadable", () => {
+  assert.equal(readNumber("2.5"), 2.5);
+  assert.equal(readNumber("1,250"), 1250);
+  assert.equal(readNumber("1,250.5"), 1250.5);
+  assert.equal(readNumber("１６"), 16);
+  assert.equal(readNumber(" 200 "), 200);
+  assert.ok(Number.isNaN(readNumber("2,5")));
+  assert.ok(Number.isNaN(readNumber("abc")));
+  assert.ok(Number.isNaN(readNumber("")));
+  assert.ok(Number.isNaN(readNumber("-3")));
+});
+
+test("strengthAlarm: nothing at or under 1,500 ppm; above it, how far over and the most product for 1,500", () => {
+  assert.equal(strengthAlarm(1500, 600), null);
+  const a = strengthAlarm(2000, 800);
+  assert.equal(a.over, 500);
+  assert.ok(Math.abs(a.pct - 33.33) < 0.01);
+  assert.equal(a.maxPerTank, 600);
+  assert.equal(a.survey, true); // above the 1,816 ppm survey mean (Pham et al. 2022)
+  assert.equal(strengthAlarm(1700, 10).survey, false);
+});
+
+test("amountUnit and flowRate", () => {
+  assert.equal(amountUnit("l", "sc"), "l");
+  assert.equal(amountUnit(undefined, "wp"), "g");
+  assert.equal(amountUnit(undefined, "sc"), "ml");
+  assert.equal(amountUnit(undefined, undefined), "ml");
+  assert.equal(flowRate(10, 30), 1 / 3);
+  assert.equal(flowRate(10, 0), 0);
+});
+
+test("farmerMix by mL: 800 mL of a 25% w/v liquid in 100 L is 2,000 ppm, with a red alarm and 600 mL as the limit", () => {
+  const measure = productMeasure({ form: "sc", labelUnit: "wv", strength: 25 });
+  const r = farmerMix({ mode: "ml", tankLitres: 100, form: "sc", measure, amount: 800, unitPicked: "ml" });
+  assert.equal(r.ppm, 2000);
+  assert.equal(r.unit, "mL");
+  assert.equal(r.perL, 8);
+  assert.equal(r.aiPerTank, 200);
+  assert.equal(r.status, "high");
+  assert.equal(r.alarm.maxPerTank, 600);
+  assert.equal(r.impossible, false);
+});
+
+test("farmerMix by mL: litres convert to mL; no ppm without a product or when the unit doesn't fit the label", () => {
+  const liquid = productMeasure({ form: "sc", labelUnit: "gl", strength: 250 });
+  assert.equal(farmerMix({ mode: "ml", tankLitres: 1000, form: "sc", measure: liquid, amount: 4, unitPicked: "l" }).ppm, 1000);
+  const noProd = farmerMix({ mode: "ml", tankLitres: 16, form: "", measure: null, amount: 64, unitPicked: "ml" });
+  assert.equal(noProd.why, "noprod");
+  assert.equal(noProd.ppm, undefined);
+  assert.equal(noProd.perTank, 64);
+  const powder = productMeasure({ form: "wp", strength: 15 });
+  assert.equal(farmerMix({ mode: "ml", tankLitres: 16, form: "wp", measure: powder, amount: 50, unitPicked: "ml" }).why, "unit");
+  // With no unit picked, a powder is weighed in grams.
+  const g = farmerMix({ mode: "ml", tankLitres: 16, form: "wp", measure: powder, amount: 128 });
+  assert.equal(g.unit, "g");
+  assert.equal(g.ppm, 1200);
+  assert.equal(farmerMix({ mode: "ml", tankLitres: 16, form: "sc", measure: liquid })?.ppm, undefined);
+});
+
+test("farmerMix by ppm, orchard lines and the spray-gun test", () => {
+  const measure = productMeasure({ form: "sc", labelUnit: "wv", strength: 25 });
+  const r = farmerMix({ mode: "ppm", tankLitres: 200, form: "sc", measure, ppm: 1000, litresPerTree: 10, trees: 45, flowLitres: 10, flowSeconds: 30 });
+  assert.equal(r.perTank, 800);
+  assert.equal(r.status, "ok");
+  assert.equal(r.alarm, null);
+  assert.equal(r.prodPerTree, 40);
+  assert.equal(r.aiPerTree, 10);
+  assert.equal(r.treesPerTank, 20);
+  assert.equal(r.tanks, 3);
+  assert.equal(r.productTotal, 2400);
+  assert.equal(r.leftoverLitres, 150);
+  assert.equal(r.tankSec, 600);
+  assert.equal(r.secPerTree, 30);
+  // No litres per tree: worked out from the seconds one tree takes.
+  const t = farmerMix({ mode: "ppm", tankLitres: 200, form: "sc", measure, ppm: 1000, flowLitres: 10, flowSeconds: 30, treeSeconds: 36 });
+  assert.equal(t.lpt, 12);
+  assert.equal(t.lptFromTest, true);
+  assert.equal(farmerMix({ mode: "ppm", tankLitres: 200, form: "sc", measure: null, ppm: 1000 }), null);
+});
+
+test("farmerMix: more product than the water in the tank is impossible", () => {
+  assert.equal(farmerMix({ mode: "ml", tankLitres: 16, form: "sc", amount: 20, unitPicked: "l" }).impossible, true);
+  assert.equal(farmerMix({ mode: "ml", tankLitres: 16, form: "sc", amount: 200, unitPicked: "ml" }).impossible, false);
 });

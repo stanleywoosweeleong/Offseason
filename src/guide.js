@@ -1341,6 +1341,9 @@ export const CHECKLIST = [
   }
 ];
 
+/** Sources for the spray-gun bucket-and-stopwatch test in the Mix calculator. */
+export const SPRAY_GUN_SOURCES = ["wolf2010", "cipm_spraygun", "uyeda2013"];
+
 export const PBZ_SAFETY = [
   {
     "text": "Persistence: the soil half-life is over a year in regulatory tests, and 58–77 days in mango orchard fields. Residue builds up with yearly use.",
